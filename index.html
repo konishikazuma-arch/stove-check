@@ -94,7 +94,8 @@
     serverTimestamp
   } from "https://www.gstatic.com/firebasejs/10.7.2/firebase-firestore.js";
 
-  // const firebaseConfig = {
+  // 
+ const firebaseConfig = {
     apiKey: "AIzaSyBaXCUa08F0jwmOJmUI45AnhqlUVsZZblE",
     authDomain: "room-9029d.firebaseapp.com",
     projectId: "room-9029d",
@@ -145,4 +146,212 @@
     // 2階
     { id:"class1_1", name:"1年1組", floor:"2階", order:110 },
     { id:"learn1", name:"1年学習室", floor:"2階", order:120 },
-    { id:"class2_1", na_
+    { id:"class2_1", name:"2年1組", floor:"2階", order:130 },
+    { id:"class2_2", name:"2年2組", floor:"2階", order:140 },
+    { id:"learn2", name:"2年学習室", floor:"2階", order:150 },
+    { id:"health", name:"保健室", floor:"2階", order:160 },
+    { id:"donguri", name:"どんぐり", floor:"2階", order:170 },
+    { id:"asagao", name:"アサガオ", floor:"2階", order:180 },
+    { id:"playroom", name:"プレイルーム", floor:"2階", order:190 },
+    { id:"music", name:"音楽室", floor:"2階", order:200 },
+    { id:"av", name:"視聴覚室", floor:"2階", order:210 },
+
+    // 3階
+    { id:"class3_1", name:"3年1組", floor:"3階", order:310 },
+    { id:"learn3", name:"3年学習室", floor:"3階", order:320 },
+    { id:"class4_1", name:"4年1組", floor:"3階", order:330 },
+    { id:"learn4", name:"4年学習室", floor:"3階", order:340 },
+    { id:"class5_1", name:"5年1組", floor:"3階", order:350 },
+    { id:"learn5", name:"5年学習室", floor:"3階", order:360 },
+    { id:"class6_1", name:"6年1組", floor:"3階", order:370 },
+    { id:"learn6", name:"6年学習室", floor:"3階", order:380 },
+    { id:"counsel", name:"相談室", floor:"3階", order:390 },
+    { id:"library", name:"図書室", floor:"3階", order:400 },
+    { id:"art", name:"図工室", floor:"3階", order:410 },
+    { id:"cosmos", name:"コスモス", floor:"3階", order:420 },
+  ];
+
+  // 初回のみ部屋データ投入
+  async function seedRooms() {
+    const metaRef = doc(db, "meta", "seeded");
+    const snap = await getDoc(metaRef);
+    if (snap.exists()) return;
+
+    for (const r of defaultRooms) {
+      await setDoc(doc(db, "rooms", r.id), {
+        name: r.name,
+        floor: r.floor,
+        order: r.order,
+        lastCheckedDate: null,
+        lastCheckedAt: null,
+        lastCheckedBy: null
+      }, { merge: true });
+    }
+    await setDoc(metaRef, { seeded: true });
+  }
+
+  // 表示フィルタ
+  let onlyUnconfirmed = false;
+  filterBtn.onclick = () => {
+    onlyUnconfirmed = !onlyUnconfirmed;
+    filterBtn.textContent = `未確認のみ表示：${onlyUnconfirmed ? "ON" : "OFF"}`;
+  };
+
+  function render(rooms) {
+    const today = todayKey();
+    content.innerHTML = "";
+
+    // 階ごとにまとめる
+    const floors = {};
+    rooms.forEach(r => {
+      const checked = r.lastCheckedDate === today;
+      if (onlyUnconfirmed && checked) return;
+      if (!floors[r.floor]) floors[r.floor] = [];
+      floors[r.floor].push(r);
+    });
+
+    const floorOrder = ["1階", "2階", "3階"];
+    const floorKeys = Object.keys(floors).sort((a,b) => {
+      const ai = floorOrder.indexOf(a);
+      const bi = floorOrder.indexOf(b);
+      if (ai !== -1 && bi !== -1) return ai - bi;
+      if (ai !== -1) return -1;
+      if (bi !== -1) return 1;
+      return a.localeCompare(b, "ja");
+    });
+
+    floorKeys.forEach(floor => {
+      const section = document.createElement("div");
+      section.className = "floor";
+      section.innerHTML = `<h2>${floor}</h2>`;
+
+      const grid = document.createElement("div");
+      grid.className = "grid";
+
+      floors[floor].sort((a,b) => (a.order ?? 9999) - (b.order ?? 9999)).forEach(r => {
+        const checked = r.lastCheckedDate === today;
+
+        const card = document.createElement("div");
+        card.className = "card";
+
+        const who = r.lastCheckedBy ?? "―";
+        const when = r.lastCheckedAt?.toDate?.()
+          ? r.lastCheckedAt.toDate().toLocaleString("ja-JP")
+          : "―";
+
+        card.innerHTML = `
+          <div class="row">
+            <div class="room">${escapeHtml(r.name)}</div>
+            <span class="badge ${checked ? "ok" : "ng"}">${checked ? "確認済" : "未確認"}</span>
+          </div>
+          <div class="meta">
+            最終確認者：${escapeHtml(who)}<br>
+            時刻：${escapeHtml(when)}
+          </div>
+        `;
+
+        const btn = document.createElement("button");
+        btn.className = "primary";
+        btn.textContent = checked ? "取り消す" : "消火確認";
+        btn.disabled = !auth.currentUser;
+
+        btn.onclick = async () => {
+          clearError();
+          try {
+            const ref = doc(db, "rooms", r.id);
+            if (checked) {
+              await updateDoc(ref, {
+                lastCheckedDate: null,
+                lastCheckedAt: null,
+                lastCheckedBy: null
+              });
+            } else {
+              await updateDoc(ref, {
+                lastCheckedDate: today,
+                lastCheckedAt: serverTimestamp(),
+                lastCheckedBy: auth.currentUser?.displayName ?? "（名前未設定）"
+              });
+            }
+          } catch (e) {
+            console.error(e);
+            showError("Firestore更新エラー:\n" + (e?.message ?? e));
+          }
+        };
+
+        card.appendChild(btn);
+        grid.appendChild(card);
+      });
+
+      section.appendChild(grid);
+      content.appendChild(section);
+    });
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, m => ({
+      "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+    }[m]));
+  }
+
+  // ★ リダイレクト結果を受け取る（最初に1回）
+  // ここでエラーが出ると「ボタン無反応」に見えやすいので、画面にも出す
+  getRedirectResult(auth).catch((e) => {
+    console.error("redirect result error:", e);
+    showError("ログイン処理エラー（redirect）:\n" + (e?.message ?? e));
+  });
+
+  // ログイン/ログアウトボタン
+  loginBtn.onclick = async () => {
+    clearError();
+    try {
+      await signInWithRedirect(auth, provider);
+    } catch (e) {
+      console.error(e);
+      showError("ログイン開始エラー:\n" + (e?.message ?? e));
+    }
+  };
+
+  logoutBtn.onclick = async () => {
+    clearError();
+    try {
+      await signOut(auth);
+    } catch (e) {
+      console.error(e);
+      showError("ログアウトエラー:\n" + (e?.message ?? e));
+    }
+  };
+
+  // 認証状態
+  onAuthStateChanged(auth, async (user) => {
+    clearError();
+    if (!user) {
+      userInfo.textContent = "未ログイン";
+      loginBtn.disabled = false;
+      logoutBtn.disabled = true;
+      filterBtn.disabled = true;
+      content.innerHTML = "<div class='hint' style='margin-top:12px;'>ログインすると部屋一覧が表示されます。</div>";
+      return;
+    }
+
+    userInfo.textContent = `${user.displayName ?? "ログイン中"}（${user.email ?? ""}）`;
+    loginBtn.disabled = true;
+    logoutBtn.disabled = false;
+    filterBtn.disabled = false;
+
+    try {
+      await seedRooms();
+      onSnapshot(query(collection(db, "rooms")), (snap) => {
+        const rooms = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        render(rooms);
+      }, (err) => {
+        console.error(err);
+        showError("Firestore読み込みエラー:\n" + (err?.message ?? err));
+      });
+    } catch (e) {
+      console.error(e);
+      showError("初期化エラー:\n" + (e?.message ?? e));
+    }
+  });
+</script>
+</body>
+</html>
