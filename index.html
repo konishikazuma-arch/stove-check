@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ストーブ消火確認（滝川第一小学校）</title>
+
+  <style>
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      margin: 16px;
+      background: #fafafa;
+    }
+    h1 {
+      font-size: 20px;
+      margin-bottom: 6px;
+    }
+    header {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .pill {
+      padding: 6px 10px;
+      border: 1px solid #ccc;
+      border-radius: 999px;
+      font-size: 12px;
+      background: #fff;
+    }
+    button {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #ccc;
+      background: #fff;
+      cursor: pointer;
+    }
+    button.primary {
+      font-weight: 600;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .toolbar {
+      margin-top: 10px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .floor {
+      margin-top: 20px;
+    }
+    .floor h2 {
+      font-size: 18px;
+      border-left: 6px solid #666;
+      padding-left: 8px;
+      margin-bottom: 10px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+    }
+    .card {
+      border: 1px solid #ddd;
+      border-radius: 14px;
+      padding: 12px;
+      background: #fff;
+    }
+    .room {
+      font-weight: 700;
+      font-size: 16px;
+    }
+    .badge {
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      border: 1px solid #ccc;
+      margin-left: auto;
+    }
+    .ok {
+      background: #e6f4ea;
+      border-color: #9ad0ae;
+    }
+    .ng {
+      background: #fff1f0;
+      border-color: #f5a3a3;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .meta {
+      font-size: 12px;
+      color: #555;
+      margin-top: 6px;
+      line-height: 1.4;
+    }
+  </style>
+</head>
+
+<body>
+<header>
+  <h1>🔥 ストーブ消火確認（滝川第一小学校）</h1>
+  <span id="userInfo" class="pill">未ログイン</span>
+  <button id="loginBtn" class="primary">Googleでログイン</button>
+  <button id="logoutBtn" disabled>ログアウト</button>
+</header>
+
+<div class="toolbar">
+  <button id="filterBtn" disabled>未確認のみ表示：OFF</button>
+</div>
+
+<div id="content"></div>
+
+<!-- Firebase -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.2/firebase-app.js";
+import {
+  getAuth, GoogleAuthProvider, signInWithPopup,
+  signOut, onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/10.7.2/firebase-auth.js";
+import {
+  getFirestore, collection, doc, getDoc, setDoc,
+  updateDoc, onSnapshot, query, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.7.2/firebase-firestore.js";
+
+/* ★ Firebase設定（要置換） */
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  projectId: "YOUR_PROJECT_ID",
+  storageBucket: "YOUR_PROJECT.appspot.com",
+  messagingSenderId: "YOUR_SENDER_ID",
+  appId: "YOUR_APP_ID",
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const provider = new GoogleAuthProvider();
+
+/* 日付キー（日本時間想定） */
+function todayKey() {
+  const d = new Date();
+  return d.toISOString().slice(0,10);
+}
+
+/* 滝川第一小学校：部屋一覧 */
+const defaultRooms = [
+  // 1階
+  { id:"staff", name:"職員室", floor:"1階", order:10 },
+  { id:"principal", name:"校長室", floor:"1階", order:20 },
+  { id:"meeting", name:"会議室", floor:"1階", order:30 },
+  { id:"science", name:"理科室", floor:"1階", order:40 },
+  { id:"homeec", name:"家庭科室", floor:"1階", order:50 },
+  { id:"broadcast", name:"放送室", floor:"1階", order:60 },
+
+  // 2階
+  { id:"class1_1", name:"1年1組", floor:"2階", order:110 },
+  { id:"learn1", name:"1年学習室", floor:"2階", order:120 },
+  { id:"class2_1", name:"2年1組", floor:"2階", order:130 },
+  { id:"class2_2", name:"2年2組", floor:"2階", order:140 },
+  { id:"learn2", name:"2年学習室", floor:"2階", order:150 },
+  { id:"health", name:"保健室", floor:"2階", order:160 },
+  { id:"donguri", name:"どんぐり", floor:"2階", order:170 },
+  { id:"asagao", name:"アサガオ", floor:"2階", order:180 },
+  { id:"playroom", name:"プレイルーム", floor:"2階", order:190 },
+  { id:"music", name:"音楽室", floor:"2階", order:200 },
+  { id:"av", name:"視聴覚室", floor:"2階", order:210 },
+
+  // 3階
+  { id:"class3_1", name:"3年1組", floor:"3階", order:310 },
+  { id:"learn3", name:"3年学習室", floor:"3階", order:320 },
+  { id:"class4_1", name:"4年1組", floor:"3階", order:330 },
+  { id:"learn4", name:"4年学習室", floor:"3階", order:340 },
+  { id:"class5_1", name:"5年1組", floor:"3階", order:350 },
+  { id:"learn5", name:"5年学習室", floor:"3階", order:360 },
+  { id:"class6_1", name:"6年1組", floor:"3階", order:370 },
+  { id:"learn6", name:"6年学習室", floor:"3階", order:380 },
+  { id:"counsel", name:"相談室", floor:"3階", order:390 },
+  { id:"library", name:"図書室", floor:"3階", order:400 },
+  { id:"art", name:"図工室", floor:"3階", order:410 },
+  { id:"cosmos", name:"コスモス", floor:"3階", order:420 },
+];
+
+/* 初回のみ部屋データ投入 */
+async function seedRooms() {
+  const metaRef = doc(db, "meta", "seeded");
+  const snap = await getDoc(metaRef);
+  if (snap.exists()) return;
+
+  for (const r of defaultRooms) {
+    await setDoc(doc(db, "rooms", r.id), {
+      name: r.name,
+      floor: r.floor,
+      order: r.order,
+      lastCheckedDate: null,
+      lastCheckedAt: null,
+      lastCheckedBy: null
+    }, { merge:true });
+  }
+  await setDoc(metaRef, { seeded:true });
+}
+
+/* UI描画 */
+let onlyUnconfirmed = false;
+function render(rooms) {
+  const content = document.getElementById("content");
+  content.innerHTML = "";
+
+  const today = todayKey();
+  const floors = {};
+
+  rooms.forEach(r => {
+    const checked = r.lastCheckedDate === today;
+    if (onlyUnconfirmed && checked) return;
+    if (!floors[r.floor]) floors[r.floor] = [];
+    floors[r.floor].push(r);
+  });
+
+  Object.keys(floors).sort().forEach(floor => {
+    const section = document.createElement("div");
+    section.className = "floor";
+    section.innerHTML = `<h2>${floor}</h2>`;
+    const grid = document.createElement("div");
+    grid.className = "grid";
+
+    floors[floor].sort((a,b)=>a.order-b.order).forEach(r => {
+      const checked = r.lastCheckedDate === today;
+      const card = document.createElement("div");
+      card.className = "card";
+
+      card.innerHTML = `
+        <div class="row">
+          <div class="room">${r.name}</div>
+          <span class="badge ${checked?"ok":"ng"}">
+            ${checked?"確認済":"未確認"}
+          </span>
+        </div>
+        <div class="meta">
+          最終確認者：${r.lastCheckedBy ?? "―"}<br>
+          時刻：${r.lastCheckedAt?.toDate?.().toLocaleString("ja-JP") ?? "―"}
+        </div>
+      `;
+
+      const btn = document.createElement("button");
+      btn.className = "primary";
+      btn.textContent = checked ? "取り消す" : "消火確認";
+      btn.onclick = async () => {
+        await updateDoc(doc(db,"rooms",r.id), checked ? {
+          lastCheckedDate:null,
+          lastCheckedAt:null,
+          lastCheckedBy:null
+        } : {
+          lastCheckedDate: today,
+          lastCheckedAt: serverTimestamp(),
+          lastCheckedBy: auth.currentUser.displayName
+        });
+      };
+      card.appendChild(btn);
+      grid.appendChild(card);
+    });
+
+    section.appendChild(grid);
+    content.appendChild(section);
+  });
+}
+
+/* 認証処理 */
+const userInfo = document.getElementById("userInfo");
+const loginBtn = document.getElementById("loginBtn");
+const logoutBtn = document.getElementById("logoutBtn");
+const filterBtn = document.getElementById("filterBtn");
+
+loginBtn.onclick = () => signInWithPopup(auth, provider);
+logoutBtn.onclick = () => signOut(auth);
+filterBtn.onclick = () => {
+  onlyUnconfirmed = !onlyUnconfirmed;
+  filterBtn.textContent = `未確認のみ表示：${onlyUnconfirmed?"ON":"OFF"}`;
+};
+
+onAuthStateChanged(auth, async user => {
+  if (!user) {
+    userInfo.textContent = "未ログイン";
+    loginBtn.disa
