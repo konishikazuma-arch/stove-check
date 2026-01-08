@@ -4,138 +4,109 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>ストーブ消火確認（滝川第一小学校）</title>
-
   <style>
-    body {
-      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-      margin: 16px;
-      background: #fafafa;
-    }
-    h1 { font-size: 20px; margin: 0 0 6px 0; }
-    header { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
-    .pill {
-      padding: 6px 10px; border: 1px solid #ccc; border-radius: 999px;
-      font-size: 12px; background: #fff;
-    }
-    button {
-      padding: 10px 12px; border-radius: 10px; border: 1px solid #ccc;
-      background: #fff; cursor: pointer;
-    }
-    button.primary { font-weight: 600; }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
-    .toolbar { margin-top: 10px; display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
-    .hint { font-size: 12px; color:#555; }
-    .floor { margin-top: 20px; }
-    .floor h2 {
-      font-size: 18px; border-left: 6px solid #666;
-      padding-left: 8px; margin: 0 0 10px 0;
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 12px;
-    }
-    .card {
-      border: 1px solid #ddd; border-radius: 14px;
-      padding: 12px; background: #fff;
-    }
-    .room { font-weight: 700; font-size: 16px; }
-    .badge {
-      font-size: 12px; padding: 4px 8px; border-radius: 999px;
-      border: 1px solid #ccc; margin-left: auto;
-    }
-    .ok { background: #e6f4ea; border-color: #9ad0ae; }
-    .ng { background: #fff1f0; border-color: #f5a3a3; }
-    .row { display:flex; align-items:center; gap:6px; }
-    .meta { font-size: 12px; color:#555; margin-top: 6px; line-height: 1.4; }
-    .error {
-      margin-top: 10px; padding: 10px 12px; border: 1px solid #f5a3a3;
-      background: #fff1f0; border-radius: 10px; font-size: 12px; color:#700;
-      white-space: pre-wrap;
-    }
+    body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:16px;background:#fafafa}
+    header{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+    h1{font-size:20px;margin:0}
+    .pill{padding:6px 10px;border:1px solid #ccc;border-radius:999px;font-size:12px;background:#fff}
+    button{padding:10px 12px;border-radius:10px;border:1px solid #ccc;background:#fff;cursor:pointer}
+    button.primary{font-weight:700}
+    button:disabled{opacity:.5;cursor:not-allowed}
+    .toolbar{margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+    .hint{font-size:12px;color:#555}
+    .box{margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid #ccc;background:#fff;font-size:12px;white-space:pre-wrap}
+    .error{border-color:#f5a3a3;background:#fff1f0;color:#700}
+    .ok{border-color:#9ad0ae;background:#e6f4ea;color:#064}
+    .floor{margin-top:20px}
+    .floor h2{font-size:18px;border-left:6px solid #666;padding-left:8px;margin:0 0 10px 0}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+    .card{border:1px solid #ddd;border-radius:14px;padding:12px;background:#fff}
+    .row{display:flex;align-items:center;gap:6px}
+    .room{font-weight:700;font-size:16px}
+    .badge{font-size:12px;padding:4px 8px;border-radius:999px;border:1px solid #ccc;margin-left:auto}
+    .b-ok{background:#e6f4ea;border-color:#9ad0ae}
+    .b-ng{background:#fff1f0;border-color:#f5a3a3}
+    .meta{font-size:12px;color:#555;margin-top:6px;line-height:1.4}
   </style>
 </head>
-
 <body>
 <header>
   <h1>🔥 ストーブ消火確認（滝川第一小学校）</h1>
   <span id="userInfo" class="pill">未ログイン</span>
-  <button id="loginBtn" class="primary" onclick="alert('クリックは届いています')">Googleでログイン</button>
+  <button id="loginBtn" class="primary">Googleでログイン</button>
   <button id="logoutBtn" disabled>ログアウト</button>
 </header>
 
 <div class="toolbar">
   <button id="filterBtn" disabled>未確認のみ表示：OFF</button>
-  <span class="hint">※ポップアップが使えない端末向けに「画面遷移でログイン」します。</span>
+  <button id="diagBtn" disabled>診断：Firestoreに書けるかテスト</button>
+  <span class="hint">※DevTools不要。失敗理由がこの画面に出ます。</span>
 </div>
 
-<div id="errorBox" class="error" style="display:none;"></div>
+<div id="statusBox" class="box">状態：読み込み中…</div>
+<div id="errorBox" class="box error" style="display:none;"></div>
 <div id="content"></div>
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.2/firebase-app.js";
   import {
-    getAuth,
-    GoogleAuthProvider,
-    signInWithRedirect,
-    getRedirectResult,
-    signOut,
-    onAuthStateChanged
+    getAuth, GoogleAuthProvider,
+    signInWithRedirect, getRedirectResult,
+    signOut, onAuthStateChanged
   } from "https://www.gstatic.com/firebasejs/10.7.2/firebase-auth.js";
   import {
-    getFirestore,
-    collection,
-    doc,
-    getDoc,
-    setDoc,
-    updateDoc,
-    onSnapshot,
-    query,
-    serverTimestamp
+    getFirestore, collection, doc, getDoc, setDoc, updateDoc,
+    onSnapshot, query, serverTimestamp
   } from "https://www.gstatic.com/firebasejs/10.7.2/firebase-firestore.js";
 
-  // 
- const firebaseConfig = {
-    apiKey: "AIzaSyBaXCUa08F0jwmOJmUI45AnhqlUVsZZblE",
-    authDomain: "room-9029d.firebaseapp.com",
-    projectId: "room-9029d",
-    storageBucket: "room-9029d.firebasestorage.app",
-    messagingSenderId: "988653997506",
-    appId: "1:988653997506:web:6caa58460d75516f949a5b",
-    measurementId: "G-SV3WMV3L8L"
-  };
+  // ★ 必ず FirebaseコンソールのWebアプリ設定で置換 ★
+  const firebaseConfig = {
+  apiKey: "AIzaSyBaXCUa08F0jwmOJmUI45AnhqlUVsZZblE",
+  authDomain: "room-9029d.firebaseapp.com",
+  projectId: "room-9029d",
+  storageBucket: "room-9029d.firebasestorage.app",
+  messagingSenderId: "988653997506",
+  appId: "1:988653997506:web:6caa58460d75516f949a5b",
+  measurementId: "G-SV3WMV3L8L"
+};
 
-  const app = initializeApp(firebaseConfig);
-  const auth = getAuth(app);
-  const db = getFirestore(app);
-  const provider = new GoogleAuthProvider();
-
-  // UI
-  const userInfo = document.getElementById("userInfo");
-  const loginBtn = document.getElementById("loginBtn");
+  const statusBox = document.getElementById("statusBox");
+  const errorBox  = document.getElementById("errorBox");
+  const userInfo  = document.getElementById("userInfo");
+  const loginBtn  = document.getElementById("loginBtn");
   const logoutBtn = document.getElementById("logoutBtn");
   const filterBtn = document.getElementById("filterBtn");
-  const content = document.getElementById("content");
-  const errorBox = document.getElementById("errorBox");
+  const diagBtn   = document.getElementById("diagBtn");
+  const content   = document.getElementById("content");
 
-  function showError(message) {
-    errorBox.style.display = "block";
-    errorBox.textContent = message;
+  function setStatus(msg, ok=false){
+    statusBox.textContent = msg;
+    statusBox.className = "box " + (ok ? "ok" : "");
   }
-  function clearError() {
+  function showError(msg){
+    errorBox.style.display = "block";
+    errorBox.textContent = msg;
+  }
+  function clearError(){
     errorBox.style.display = "none";
     errorBox.textContent = "";
   }
 
-  // 日付キー（端末の時計を使用：必要なら後で日本時間固定に改善できます）
-  function todayKey() {
+  // どんな失敗でも画面に出す（DevTools不要）
+  window.addEventListener("error", (e) => showError("JSエラー:\n" + e.message));
+  window.addEventListener("unhandledrejection", (e) => showError("Promiseエラー:\n" + (e.reason?.message ?? e.reason)));
+
+  const app  = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db   = getFirestore(app);
+  const provider = new GoogleAuthProvider();
+
+  function todayKey(){
     const d = new Date();
-    return d.toISOString().slice(0, 10);
+    return d.toISOString().slice(0,10);
   }
 
-  // 滝川第一小学校：部屋一覧
   const defaultRooms = [
-    // 1階
     { id:"staff", name:"職員室", floor:"1階", order:10 },
     { id:"principal", name:"校長室", floor:"1階", order:20 },
     { id:"meeting", name:"会議室", floor:"1階", order:30 },
@@ -143,7 +114,6 @@
     { id:"homeec", name:"家庭科室", floor:"1階", order:50 },
     { id:"broadcast", name:"放送室", floor:"1階", order:60 },
 
-    // 2階
     { id:"class1_1", name:"1年1組", floor:"2階", order:110 },
     { id:"learn1", name:"1年学習室", floor:"2階", order:120 },
     { id:"class2_1", name:"2年1組", floor:"2階", order:130 },
@@ -156,7 +126,6 @@
     { id:"music", name:"音楽室", floor:"2階", order:200 },
     { id:"av", name:"視聴覚室", floor:"2階", order:210 },
 
-    // 3階
     { id:"class3_1", name:"3年1組", floor:"3階", order:310 },
     { id:"learn3", name:"3年学習室", floor:"3階", order:320 },
     { id:"class4_1", name:"4年1組", floor:"3階", order:330 },
@@ -171,188 +140,157 @@
     { id:"cosmos", name:"コスモス", floor:"3階", order:420 },
   ];
 
-  // 初回のみ部屋データ投入
-  async function seedRooms() {
+  async function seedRooms(){
+    setStatus("状態：初期データ確認中…");
     const metaRef = doc(db, "meta", "seeded");
     const snap = await getDoc(metaRef);
-    if (snap.exists()) return;
-
-    for (const r of defaultRooms) {
-      await setDoc(doc(db, "rooms", r.id), {
-        name: r.name,
-        floor: r.floor,
-        order: r.order,
-        lastCheckedDate: null,
-        lastCheckedAt: null,
-        lastCheckedBy: null
-      }, { merge: true });
+    if (snap.exists()){
+      setStatus("状態：初期データは投入済みです。", true);
+      return;
     }
-    await setDoc(metaRef, { seeded: true });
+    setStatus("状態：初期データを投入中…（初回のみ）");
+    for (const r of defaultRooms){
+      await setDoc(doc(db, "rooms", r.id), {
+        name:r.name, floor:r.floor, order:r.order,
+        lastCheckedDate:null, lastCheckedAt:null, lastCheckedBy:null
+      }, { merge:true });
+    }
+    await setDoc(metaRef, { seeded:true, at: serverTimestamp() });
+    setStatus("状態：初期データ投入完了。", true);
   }
 
-  // 表示フィルタ
   let onlyUnconfirmed = false;
   filterBtn.onclick = () => {
     onlyUnconfirmed = !onlyUnconfirmed;
-    filterBtn.textContent = `未確認のみ表示：${onlyUnconfirmed ? "ON" : "OFF"}`;
+    filterBtn.textContent = `未確認のみ表示：${onlyUnconfirmed?"ON":"OFF"}`;
   };
 
-  function render(rooms) {
+  function render(rooms){
     const today = todayKey();
     content.innerHTML = "";
-
-    // 階ごとにまとめる
     const floors = {};
-    rooms.forEach(r => {
+    for (const r of rooms){
       const checked = r.lastCheckedDate === today;
-      if (onlyUnconfirmed && checked) return;
-      if (!floors[r.floor]) floors[r.floor] = [];
-      floors[r.floor].push(r);
-    });
+      if (onlyUnconfirmed && checked) continue;
+      (floors[r.floor] ??= []).push(r);
+    }
+    const orderFloors = ["1階","2階","3階"];
+    const keys = Object.keys(floors).sort((a,b)=>(orderFloors.indexOf(a)-orderFloors.indexOf(b)));
 
-    const floorOrder = ["1階", "2階", "3階"];
-    const floorKeys = Object.keys(floors).sort((a,b) => {
-      const ai = floorOrder.indexOf(a);
-      const bi = floorOrder.indexOf(b);
-      if (ai !== -1 && bi !== -1) return ai - bi;
-      if (ai !== -1) return -1;
-      if (bi !== -1) return 1;
-      return a.localeCompare(b, "ja");
-    });
-
-    floorKeys.forEach(floor => {
-      const section = document.createElement("div");
-      section.className = "floor";
-      section.innerHTML = `<h2>${floor}</h2>`;
-
+    keys.forEach(floor=>{
+      const sec = document.createElement("div");
+      sec.className = "floor";
+      sec.innerHTML = `<h2>${floor}</h2>`;
       const grid = document.createElement("div");
       grid.className = "grid";
 
-      floors[floor].sort((a,b) => (a.order ?? 9999) - (b.order ?? 9999)).forEach(r => {
+      floors[floor].sort((a,b)=>(a.order??9999)-(b.order??9999)).forEach(r=>{
         const checked = r.lastCheckedDate === today;
-
         const card = document.createElement("div");
         card.className = "card";
-
         const who = r.lastCheckedBy ?? "―";
         const when = r.lastCheckedAt?.toDate?.()
           ? r.lastCheckedAt.toDate().toLocaleString("ja-JP")
           : "―";
-
         card.innerHTML = `
           <div class="row">
-            <div class="room">${escapeHtml(r.name)}</div>
-            <span class="badge ${checked ? "ok" : "ng"}">${checked ? "確認済" : "未確認"}</span>
+            <div class="room">${r.name}</div>
+            <span class="badge ${checked?"b-ok":"b-ng"}">${checked?"確認済":"未確認"}</span>
           </div>
-          <div class="meta">
-            最終確認者：${escapeHtml(who)}<br>
-            時刻：${escapeHtml(when)}
-          </div>
+          <div class="meta">最終確認者：${who}<br>時刻：${when}</div>
         `;
-
         const btn = document.createElement("button");
         btn.className = "primary";
         btn.textContent = checked ? "取り消す" : "消火確認";
-        btn.disabled = !auth.currentUser;
-
         btn.onclick = async () => {
           clearError();
-          try {
-            const ref = doc(db, "rooms", r.id);
-            if (checked) {
-              await updateDoc(ref, {
-                lastCheckedDate: null,
-                lastCheckedAt: null,
-                lastCheckedBy: null
-              });
+          try{
+            const ref = doc(db,"rooms",r.id);
+            if (checked){
+              await updateDoc(ref,{ lastCheckedDate:null,lastCheckedAt:null,lastCheckedBy:null });
             } else {
-              await updateDoc(ref, {
+              await updateDoc(ref,{
                 lastCheckedDate: today,
                 lastCheckedAt: serverTimestamp(),
                 lastCheckedBy: auth.currentUser?.displayName ?? "（名前未設定）"
               });
             }
-          } catch (e) {
-            console.error(e);
+          }catch(e){
             showError("Firestore更新エラー:\n" + (e?.message ?? e));
           }
         };
-
         card.appendChild(btn);
         grid.appendChild(card);
       });
 
-      section.appendChild(grid);
-      content.appendChild(section);
+      sec.appendChild(grid);
+      content.appendChild(sec);
     });
   }
 
-  function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g, m => ({
-      "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
-    }[m]));
-  }
+  // 診断ボタン：Firestoreに1件書けるか
+  diagBtn.onclick = async () => {
+    clearError();
+    try{
+      setStatus("状態：診断中…Firestoreに書き込みテスト…");
+      await setDoc(doc(db,"debug","ping"), {
+        at: serverTimestamp(),
+        by: auth.currentUser?.email ?? "unknown"
+      }, { merge:true });
+      setStatus("状態：✅ Firestoreに書き込み成功（debug/ping）。", true);
+      alert("成功：Firestoreに書き込みできました。\nFirestoreのデータ画面で debug コレクションが見えるはずです。");
+    }catch(e){
+      showError("診断：Firestore書き込み失敗\n\n" + (e?.message ?? e));
+      setStatus("状態：❌ Firestoreに書けません（エラー表示を確認）");
+    }
+  };
 
-  // ★ リダイレクト結果を受け取る（最初に1回）
-  // ここでエラーが出ると「ボタン無反応」に見えやすいので、画面にも出す
-  getRedirectResult(auth).catch((e) => {
-    console.error("redirect result error:", e);
+  // redirect結果の受け取り（失敗なら画面に出す）
+  getRedirectResult(auth).catch(e=>{
     showError("ログイン処理エラー（redirect）:\n" + (e?.message ?? e));
   });
 
-  // ログイン/ログアウトボタン
   loginBtn.onclick = async () => {
     clearError();
-    try {
-      await signInWithRedirect(auth, provider);
-    } catch (e) {
-      console.error(e);
-      showError("ログイン開始エラー:\n" + (e?.message ?? e));
-    }
+    try{ await signInWithRedirect(auth, provider); }
+    catch(e){ showError("ログイン開始エラー:\n" + (e?.message ?? e)); }
   };
-
   logoutBtn.onclick = async () => {
     clearError();
-    try {
-      await signOut(auth);
-    } catch (e) {
-      console.error(e);
-      showError("ログアウトエラー:\n" + (e?.message ?? e));
-    }
+    try{ await signOut(auth); } catch(e){ showError("ログアウトエラー:\n" + (e?.message ?? e)); }
   };
 
-  // 認証状態
-  onAuthStateChanged(auth, async (user) => {
+  onAuthStateChanged(auth, async (user)=>{
     clearError();
-    if (!user) {
+    if(!user){
       userInfo.textContent = "未ログイン";
       loginBtn.disabled = false;
       logoutBtn.disabled = true;
       filterBtn.disabled = true;
+      diagBtn.disabled = true;
       content.innerHTML = "<div class='hint' style='margin-top:12px;'>ログインすると部屋一覧が表示されます。</div>";
+      setStatus("状態：未ログイン");
       return;
     }
-
     userInfo.textContent = `${user.displayName ?? "ログイン中"}（${user.email ?? ""}）`;
     loginBtn.disabled = true;
     logoutBtn.disabled = false;
     filterBtn.disabled = false;
+    diagBtn.disabled = false;
 
-    try {
+    try{
       await seedRooms();
-      onSnapshot(query(collection(db, "rooms")), (snap) => {
-        const rooms = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      onSnapshot(query(collection(db,"rooms")), snap=>{
+        const rooms = snap.docs.map(d=>({id:d.id,...d.data()}));
         render(rooms);
-      }, (err) => {
-        console.error(err);
+      }, err=>{
         showError("Firestore読み込みエラー:\n" + (err?.message ?? err));
       });
-    } catch (e) {
-      console.error(e);
+    }catch(e){
       showError("初期化エラー:\n" + (e?.message ?? e));
     }
   });
+
 </script>
 </body>
 </html>
-
